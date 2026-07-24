@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Resume Builder POC — Draggable Sections</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+  <div class="max-w-3xl mx-auto p-6">
+    <header class="mb-6">
+      <h1 class="text-2xl font-bold text-slate-900">Resume Builder — POC</h1>
+      <p class="text-sm text-slate-500">Drag the ⠿ handle to reorder sections. Use ▲ ▼ to nudge.</p>
+    </header>
+
+    <div id="resume" class="space-y-4">
+      <!-- Sections injected by JS -->
+    </div>
+  </div>
+
+  <script>
+    const SECTIONS = [
+      {
+        id: "summary",
+        title: "Professional Summary",
+        html: `<p class="text-sm leading-relaxed">Full-stack engineer with 6+ years building web apps.
+               Focused on clean architecture, DX, and shipping fast.</p>`
+      },
+      {
+        id: "experience",
+        title: "Work Experience",
+        html: `<ul class="space-y-2 text-sm">
+                 <li><span class="font-semibold">Senior Engineer</span> — Acme Corp (2022–Present)</li>
+                 <li><span class="font-semibold">Engineer</span> — Beta Inc (2019–2022)</li>
+               </ul>`
+      },
+      {
+        id: "education",
+        title: "Education",
+        html: `<p class="text-sm">B.Eng. Computer Engineering — SUT (2015–2019)</p>`
+      },
+      {
+        id: "skills",
+        title: "Skills",
+        html: `<div class="flex flex-wrap gap-2 text-xs">
+                 <span class="bg-slate-200 rounded px-2 py-1">JavaScript</span>
+                 <span class="bg-slate-200 rounded px-2 py-1">TypeScript</span>
+                 <span class="bg-slate-200 rounded px-2 py-1">Tailwind</span>
+                 <span class="bg-slate-200 rounded px-2 py-1">Node.js</span>
+               </div>`
+      },
+      {
+        id: "projects",
+        title: "Projects",
+        html: `<p class="text-sm">Resume Builder POC — drag-and-drop section reordering with vanilla JS.</p>`
+      }
+    ];
+
+    const container = document.getElementById("resume");
+    let dragEl = null;
+
+    function makeCard(sec) {
+      const card = document.createElement("section");
+      card.className = "group bg-white rounded-xl shadow-sm border border-slate-200 p-4 transition";
+      card.draggable = true;
+      card.dataset.id = sec.id;
+      card.innerHTML = `
+        <div class="flex items-center gap-2 mb-3">
+          <span class="handle cursor-grab select-none text-slate-400 hover:text-slate-600 text-lg" title="Drag to reorder">⠿</span>
+          <h2 class="flex-1 font-semibold text-slate-900">${sec.title}</h2>
+          <button class="up px-2 py-1 rounded hover:bg-slate-100 text-slate-500" title="Move up">▲</button>
+          <button class="down px-2 py-1 rounded hover:bg-slate-100 text-slate-500" title="Move down">▼</button>
+        </div>
+        <div class="pl-6">${sec.html}</div>
+      `;
+      return card;
+    }
+
+    SECTIONS.forEach(s => container.appendChild(makeCard(s)));
+
+    // Drag-and-drop reordering
+    container.addEventListener("dragstart", (e) => {
+      const card = e.target.closest("section");
+      if (!card) return;
+      dragEl = card;
+      card.classList.add("opacity-40", "ring-2", "ring-blue-400");
+    });
+
+    container.addEventListener("dragend", (e) => {
+      if (dragEl) dragEl.classList.remove("opacity-40", "ring-2", "ring-blue-400");
+      dragEl = null;
+    });
+
+    container.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      const after = getAfterElement(container, e.clientY);
+      if (!dragEl) return;
+      if (after == null) container.appendChild(dragEl);
+      else container.insertBefore(dragEl, after);
+    });
+
+    function getAfterElement(container, y) {
+      const cards = [...container.querySelectorAll("section:not(.opacity-40)")];
+      return cards.reduce((closest, child) => {
+        const box = child.getBoundingClientRect();
+        const offset = y - box.top - box.height / 2;
+        if (offset < 0 && offset > closest.offset) return { offset, element: child };
+        return closest;
+      }, { offset: Number.NEGATIVE_INFINITY }).element;
+    }
+
+    // Up / down buttons
+    container.addEventListener("click", (e) => {
+      const card = e.target.closest("section");
+      if (!card) return;
+      if (e.target.classList.contains("up") && card.previousElementSibling) {
+        container.insertBefore(card, card.previousElementSibling);
+      }
+      if (e.target.classList.contains("down") && card.nextElementSibling) {
+        container.insertBefore(card.nextElementSibling, card);
+      }
+    });
+  </script>
+</body>
+</html>

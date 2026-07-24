@@ -1,125 +1,230 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="th">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Resume Builder POC — Draggable Sections</title>
+  <title>Resume Builder POC — Multi Template</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&family=Prompt:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { background: #e5e7eb; }
+    .page {
+      width: 210mm; min-height: 297mm; margin: 24px auto; background: #fff;
+      box-shadow: 0 4px 24px rgba(0,0,0,.15); overflow: hidden;
+      display: grid;
+    }
+    .sec { border-radius: 6px; transition: outline-color .15s, background .15s;
+           outline: 2px solid transparent; outline-offset: 4px; cursor: grab; }
+    .sec:hover { outline-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+    .dragging { opacity: .4; }
+    @page { size: A4; margin: 0; }
+    @media print {
+      body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .page { margin: 0; box-shadow: none; }
+      .no-print { display: none !important; }
+    }
+  </style>
 </head>
-<body class="bg-slate-100 text-slate-800 min-h-screen">
-  <div class="max-w-3xl mx-auto p-6">
-    <header class="mb-6">
-      <h1 class="text-2xl font-bold text-slate-900">Resume Builder — POC</h1>
-      <p class="text-sm text-slate-500">Drag the ⠿ handle to reorder sections. Use ▲ ▼ to nudge.</p>
-    </header>
+<body class="text-slate-800">
 
-    <div id="resume" class="space-y-4">
-      <!-- Sections injected by JS -->
-    </div>
+  <!-- toolbar -->
+  <div class="no-print fixed top-4 right-4 z-50 flex gap-2 items-center bg-white/90 backdrop-blur px-3 py-2 rounded-lg shadow">
+    <label class="text-sm text-slate-600">Template:</label>
+    <select id="tplPicker" class="text-sm border border-slate-300 rounded px-2 py-1"></select>
+    <button onclick="window.print()" class="bg-slate-800 text-white text-sm font-medium px-3 py-1 rounded hover:bg-slate-700">⬇ PDF</button>
   </div>
 
-  <script>
-    const SECTIONS = [
-      {
-        id: "summary",
-        title: "Professional Summary",
-        html: `<p class="text-sm leading-relaxed">Full-stack engineer with 6+ years building web apps.
-               Focused on clean architecture, DX, and shipping fast.</p>`
-      },
-      {
-        id: "experience",
-        title: "Work Experience",
-        html: `<ul class="space-y-2 text-sm">
-                 <li><span class="font-semibold">Senior Engineer</span> — Acme Corp (2022–Present)</li>
-                 <li><span class="font-semibold">Engineer</span> — Beta Inc (2019–2022)</li>
-               </ul>`
-      },
-      {
-        id: "education",
-        title: "Education",
-        html: `<p class="text-sm">B.Eng. Computer Engineering — SUT (2015–2019)</p>`
-      },
-      {
-        id: "skills",
-        title: "Skills",
-        html: `<div class="flex flex-wrap gap-2 text-xs">
-                 <span class="bg-slate-200 rounded px-2 py-1">JavaScript</span>
-                 <span class="bg-slate-200 rounded px-2 py-1">TypeScript</span>
-                 <span class="bg-slate-200 rounded px-2 py-1">Tailwind</span>
-                 <span class="bg-slate-200 rounded px-2 py-1">Node.js</span>
-               </div>`
-      },
-      {
-        id: "projects",
-        title: "Projects",
-        html: `<p class="text-sm">Resume Builder POC — drag-and-drop section reordering with vanilla JS.</p>`
-      }
-    ];
+  <div class="page" id="page"></div>
 
-    const container = document.getElementById("resume");
+  <script>
+    // ============ DATA (ไม่ผูกกับ template) ============
+    const RESUME = {
+      name: "ปรียานุช\nจิตรโคตร",
+      role: "ตำแหน่ง",
+      contacts: [
+        { icon: "📞", value: "089 224 6613" },
+        { icon: "✉️", value: "preeyanuch.j@gmail.com" },
+      ],
+      // sections มี "zone": sidebar หรือ main (ใช้ตอน layout 2 คอลัมน์)
+      sections: [
+        { id: "about", zone: "sidebar", title: "เกี่ยวกับฉัน", type: "text",
+          text: "ฉันเป็นบัณฑิต Bachelor ปี 2025 ที่มุ่งมั่นจะนำความคิดสร้างสรรค์ ผสานความรู้ด้านสถิติและการวิเคราะห์ข้อมูล มายกระดับผลงานให้กับ ด้วยความเชี่ยวชาญซอฟต์แวร์ออกแบบและความอดทนต่อการทำงานละเอียด และพร้อมเติมโตไปกับทีมอย่างเต็มศักยภาพ" },
+        { id: "lang", zone: "sidebar", title: "ภาษา", type: "skills",
+          items: [ { name: "อังกฤษ", level: 70 } ] },
+        { id: "skills", zone: "sidebar", title: "ทักษะ", type: "skills",
+          items: [
+            { name: "การวิเคราะห์ข้อมูล", level: 80 },
+            { name: "การใช้ซอฟต์แวร์ออกแบบ", level: 75 },
+            { name: "ความอดทน", level: 90 },
+            { name: "ความรู้ด้านสถิติ", level: 70 },
+            { name: "ความคิดสร้างสรรค์", level: 85 },
+          ] },
+        { id: "education", zone: "main", title: "การศึกษา", type: "timeline",
+          items: [ { period: "2025", org: "มทส นครราชสีมา", detail: "ปริญญาตรี" } ] },
+        { id: "experience", zone: "main", title: "ประสบการณ์การทำงาน", type: "timeline",
+          items: [ { period: "ก.พ. 2026 – ปัจจุบัน", org: "ตำแหน่ง", detail: "ตำแหน่ง" } ] },
+      ],
+    };
+
+    // ============ TEMPLATES (ธีม/layout — เพิ่ม object = เพิ่ม template) ============
+    const TEMPLATES = {
+      classic: {
+        label: "Classic (น้ำเงิน-ทอง)",
+        layout: "sidebar-left",          // sidebar-left | sidebar-right | single
+        sidebarWidth: "68mm",
+        font: "Sarabun",
+        colors: { sidebar: "#2c3e50", sidebarText: "#cbd5e1", accent: "#c8a34e", text: "#334155", heading: "#1e293b" },
+        skillStyle: "bar",               // bar | tag
+      },
+      modern: {
+        label: "Modern (เดี่ยว-ฟ้า)",
+        layout: "single",
+        font: "Prompt",
+        colors: { sidebar: "#0f172a", sidebarText: "#334155", accent: "#0ea5e9", text: "#0f172a", heading: "#0f172a" },
+        skillStyle: "tag",
+      },
+      elegant: {
+        label: "Elegant (ขวา-เขียว)",
+        layout: "sidebar-right",
+        sidebarWidth: "62mm",
+        font: "Prompt",
+        colors: { sidebar: "#1f3d34", sidebarText: "#d1d5db", accent: "#3f9d7c", text: "#1f2937", heading: "#111827" },
+        skillStyle: "bar",
+      },
+    };
+
+    // ============ RENDER ============
+    const page = document.getElementById("page");
     let dragEl = null;
 
-    function makeCard(sec) {
-      const card = document.createElement("section");
-      card.className = "group bg-white rounded-xl shadow-sm border border-slate-200 p-4 transition";
-      card.draggable = true;
-      card.dataset.id = sec.id;
-      card.innerHTML = `
-        <div class="flex items-center gap-2 mb-3">
-          <span class="handle cursor-grab select-none text-slate-400 hover:text-slate-600 text-lg" title="Drag to reorder">⠿</span>
-          <h2 class="flex-1 font-semibold text-slate-900">${sec.title}</h2>
-          <button class="up px-2 py-1 rounded hover:bg-slate-100 text-slate-500" title="Move up">▲</button>
-          <button class="down px-2 py-1 rounded hover:bg-slate-100 text-slate-500" title="Move down">▼</button>
+    function esc(s){ return String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c])); }
+
+    function renderSectionBody(sec, tpl, onSidebar) {
+      if (sec.type === "text")
+        return `<p class="text-xs leading-relaxed ${onSidebar ? "" : "text-slate-600"}">${esc(sec.text)}</p>`;
+      if (sec.type === "skills") {
+        if (tpl.skillStyle === "tag")
+          return `<div class="flex flex-wrap gap-2">${sec.items.map(i =>
+            `<span class="text-xs rounded px-2 py-1" style="background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--text)">${esc(i.name)}</span>`).join("")}</div>`;
+        return `<ul class="text-xs space-y-3">${sec.items.map(i => `
+          <li>${esc(i.name)}<div class="h-1 rounded mt-1" style="background:color-mix(in srgb,var(--accent) 25%,#94a3b8)">
+            <div class="h-1 rounded" style="width:${i.level}%;background:var(--accent)"></div></div></li>`).join("")}</ul>`;
+      }
+      if (sec.type === "timeline")
+        return `<div class="space-y-4">${sec.items.map(it => `
+          <div class="grid grid-cols-[90px_1fr] gap-3 text-sm">
+            <div class="text-xs text-slate-500">${esc(it.period)}<br/>${esc(it.org)}</div>
+            <div class="relative pl-5 border-l-2" style="border-color:var(--accent)">
+              <span class="absolute -left-[7px] top-1 w-3 h-3 rounded-full" style="background:var(--accent)"></span>
+              <p class="font-medium" style="color:var(--text)">${esc(it.detail)}</p>
+            </div></div>`).join("")}</div>`;
+      return "";
+    }
+
+    function sectionCard(sec, tpl, onSidebar) {
+      const el = document.createElement("section");
+      el.className = "sec space-y-2 p-2 -m-2";
+      el.draggable = true;
+      el.dataset.id = sec.id;
+      const hStyle = onSidebar
+        ? `color:var(--accent);border-bottom:1px solid rgba(255,255,255,.2)`
+        : `color:var(--heading);border-bottom:2px solid var(--accent)`;
+      el.innerHTML = `<h2 class="font-semibold text-sm pb-1" style="${hStyle}">${esc(sec.title)}</h2>
+                      <div>${renderSectionBody(sec, tpl, onSidebar)}</div>`;
+      return el;
+    }
+
+    function header(tpl) {
+      return `<header class="flex justify-between items-start gap-4 mb-2">
+        <div>
+          <h1 class="text-3xl font-bold leading-tight" style="color:var(--heading)">${esc(RESUME.name).replace(/\n/g,"<br/>")}</h1>
+          <p class="text-slate-400 text-sm mt-1">${esc(RESUME.role)}</p>
         </div>
-        <div class="pl-6">${sec.html}</div>
-      `;
-      return card;
+        <div class="text-sm text-slate-600 space-y-1 pt-1">
+          ${RESUME.contacts.map(c => `<p class="flex items-center gap-2"><span style="color:var(--accent)">${c.icon}</span> ${esc(c.value)}</p>`).join("")}
+        </div></header>`;
     }
 
-    SECTIONS.forEach(s => container.appendChild(makeCard(s)));
+    function render(tplKey) {
+      const tpl = TEMPLATES[tplKey];
+      const c = tpl.colors;
+      // css vars
+      page.style.setProperty("--accent", c.accent);
+      page.style.setProperty("--text", c.text);
+      page.style.setProperty("--heading", c.heading);
+      page.style.fontFamily = `'${tpl.font}', sans-serif`;
 
-    // Drag-and-drop reordering
-    container.addEventListener("dragstart", (e) => {
-      const card = e.target.closest("section");
-      if (!card) return;
-      dragEl = card;
-      card.classList.add("opacity-40", "ring-2", "ring-blue-400");
-    });
+      const single = tpl.layout === "single";
+      const sidebarRight = tpl.layout === "sidebar-right";
 
-    container.addEventListener("dragend", (e) => {
-      if (dragEl) dragEl.classList.remove("opacity-40", "ring-2", "ring-blue-400");
-      dragEl = null;
-    });
+      // grid columns per layout
+      if (single) page.style.gridTemplateColumns = "1fr";
+      else page.style.gridTemplateColumns = sidebarRight
+        ? `1fr ${tpl.sidebarWidth}` : `${tpl.sidebarWidth} 1fr`;
 
-    container.addEventListener("dragover", (e) => {
-      e.preventDefault();
-      const after = getAfterElement(container, e.clientY);
-      if (!dragEl) return;
-      if (after == null) container.appendChild(dragEl);
-      else container.insertBefore(dragEl, after);
-    });
+      page.innerHTML = "";
 
-    function getAfterElement(container, y) {
-      const cards = [...container.querySelectorAll("section:not(.opacity-40)")];
-      return cards.reduce((closest, child) => {
-        const box = child.getBoundingClientRect();
-        const offset = y - box.top - box.height / 2;
-        if (offset < 0 && offset > closest.offset) return { offset, element: child };
-        return closest;
-      }, { offset: Number.NEGATIVE_INFINITY }).element;
+      // build column containers
+      const mkCol = (id, cls) => { const d = document.createElement("div"); d.id = id; d.className = cls; d.dataset.col = id; return d; };
+
+      if (single) {
+        const col = mkCol("main", "p-8 space-y-6");
+        col.style.color = c.text;
+        col.appendChild(wrap(header(tpl)));
+        RESUME.sections.forEach(s => col.appendChild(sectionCard(s, tpl, false)));
+        page.appendChild(col);
+      } else {
+        const side = mkCol("sidebar", "p-6 space-y-8");
+        side.style.background = c.sidebar; side.style.color = c.sidebarText;
+        const main = mkCol("main", "p-8 space-y-8");
+        main.appendChild(wrap(header(tpl)));
+        RESUME.sections.forEach(s => {
+          const onSide = s.zone === "sidebar";
+          (onSide ? side : main).appendChild(sectionCard(s, tpl, onSide));
+        });
+        if (sidebarRight) { page.appendChild(main); page.appendChild(side); }
+        else { page.appendChild(side); page.appendChild(main); }
+      }
+      attachDrag();
+    }
+    function wrap(html){ const d = document.createElement("div"); d.innerHTML = html; return d.firstElementChild; }
+
+    // ============ DRAG (per column) ============
+    function attachDrag() {
+      page.querySelectorAll("[data-col]").forEach(col => {
+        col.addEventListener("dragstart", e => {
+          const s = e.target.closest("section"); if (!s) return;
+          dragEl = s; s.classList.add("dragging");
+        });
+        col.addEventListener("dragend", () => { if (dragEl) dragEl.classList.remove("dragging"); dragEl = null; });
+        col.addEventListener("dragover", e => {
+          e.preventDefault();
+          if (!dragEl || dragEl.parentElement !== col) return;
+          const after = getAfter(col, e.clientY);
+          if (after == null) col.appendChild(dragEl); else col.insertBefore(dragEl, after);
+        });
+      });
+    }
+    function getAfter(col, y) {
+      const els = [...col.querySelectorAll("section:not(.dragging)")];
+      return els.reduce((cl, ch) => {
+        const b = ch.getBoundingClientRect();
+        const off = y - b.top - b.height / 2;
+        if (off < 0 && off > cl.offset) return { offset: off, element: ch };
+        return cl;
+      }, { offset: -Infinity }).element;
     }
 
-    // Up / down buttons
-    container.addEventListener("click", (e) => {
-      const card = e.target.closest("section");
-      if (!card) return;
-      if (e.target.classList.contains("up") && card.previousElementSibling) {
-        container.insertBefore(card, card.previousElementSibling);
-      }
-      if (e.target.classList.contains("down") && card.nextElementSibling) {
-        container.insertBefore(card.nextElementSibling, card);
-      }
+    // ============ INIT + picker ============
+    const picker = document.getElementById("tplPicker");
+    Object.entries(TEMPLATES).forEach(([k, t]) => {
+      const o = document.createElement("option"); o.value = k; o.textContent = t.label; picker.appendChild(o);
     });
+    picker.addEventListener("change", () => render(picker.value));
+    // allow ?tpl=classic|modern|elegant (used by PDF export script)
+    const urlTpl = new URLSearchParams(location.search).get("tpl");
+    if (urlTpl && TEMPLATES[urlTpl]) picker.value = urlTpl;
+    render(picker.value);
   </script>
 </body>
 </html>
